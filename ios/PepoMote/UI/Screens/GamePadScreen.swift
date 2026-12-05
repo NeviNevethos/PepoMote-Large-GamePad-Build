@@ -396,14 +396,15 @@ struct GamePadScreen: View {
     private func largeScreenContent(m: PadMetrics) -> some View {
         let opacity = min(max(overlayOpacity, AppPrefs.gamePadOverlayOpacityRange.lowerBound),
                           AppPrefs.gamePadOverlayOpacityRange.upperBound)
-        return ZStack(alignment: .top) {
+        return ZStack(alignment: .bottom) {
             GeometryReader { video in
-                FullScreenTouchView(size: video.size, client: screenLink.client)
+                FullScreenTouchView(
+                    size: video.size, client: screenLink.client, overlayControls: press,
+                    touchOrigin: video.frame(in: .named(PressRegistry.padSpace)).origin
+                )
             }
             .ignoresSafeArea(.container, edges: .vertical)
-            NoticeBanner().padding(.top, m.headerH + m.gap)
-        }
-        .overlay(alignment: .bottom) {
+
             ZStack(alignment: .bottom) {
                 HStack(spacing: 0) {
                     LeftColumn(m: m, layout: layout, pinToEdge: true)
@@ -418,6 +419,12 @@ struct GamePadScreen: View {
             .padding(.bottom, m.gap)
             .opacity(opacity)
             .id(layoutIdentity)
+            .zIndex(1)
+        }
+        .overlay(alignment: .top) {
+            NoticeBanner()
+                .padding(.top, m.headerH + m.gap)
+                .allowsHitTesting(false)
         }
     }
 
@@ -896,8 +903,12 @@ private struct FullScreenGamePadView: View {
 private struct FullScreenTouchView: View {
     let size: CGSize
     let client: ScreenClient?
+    var overlayControls: PressRegistry? = nil
+    var touchOrigin: CGPoint = .zero
     @State private var finger: CGPoint?
     @State private var ignoring = false
+    @State private var overlayFinger = UUID()
+    @State private var overlayButton: UUID?
 
     private var rect: FitRect {
         FullScreenMetrics.fitRect(container: size, image: client?.image?.image.size)
@@ -928,7 +939,17 @@ private struct FullScreenTouchView: View {
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { v in
+                    guard overlayButton == nil else { return }
                     if finger == nil && !ignoring {
+                        // If SwiftUI routes the initial touch to the video layer,
+                        // use the button's measured hit area before sending a touch.
+                        let start = CGPoint(x: v.startLocation.x + touchOrigin.x,
+                                            y: v.startLocation.y + touchOrigin.y)
+                        if let overlayControls, let button = overlayControls.resolve(start) {
+                            overlayButton = button
+                            overlayControls.press(button, by: overlayFinger)
+                            return
+                        }
                         // el gesto empieza en las bandas negras: no es un toque en la pantalla
                         if !FullScreenMetrics.contains(rect, v.startLocation) {
                             ignoring = true
@@ -941,6 +962,11 @@ private struct FullScreenTouchView: View {
                     report(v.location, true)
                 }
                 .onEnded { v in
+                    if let overlayButton {
+                        overlayControls?.release(overlayButton, by: overlayFinger)
+                        self.overlayButton = nil
+                        return
+                    }
                     if ignoring {
                         ignoring = false
                         return
