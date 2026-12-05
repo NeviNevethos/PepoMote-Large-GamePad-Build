@@ -58,9 +58,7 @@ struct NunchukScreen: View {
         .coordinateSpace(name: PressRegistry.padSpace)
         .environmentObject(press)
         .background(Pepo.background.ignoresSafeArea())
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
             press.releaseAll() // nada queda pulsado…
             ButtonState.shared.setStick(0, 0) // …ni inclinado al salir
         }

@@ -227,13 +227,11 @@ struct ControllerScreen: View {
             rotation = OrientationLock.frameRotation(OrientationLock.current)
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
             UIDevice.current.beginGeneratingDeviceOrientationNotifications()
             rotation = OrientationLock.frameRotation(OrientationLock.current)
             link.motion?.rotation = rotation
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
             press.releaseAll() // nada queda pulsado al salir
             LinkState.shared.motion?.pointerHold = false
         }

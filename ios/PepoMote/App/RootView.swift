@@ -3,11 +3,18 @@ import SwiftUI
 @MainActor
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var link = LinkState.shared
     @ObservedObject private var updates = UpdateManager.shared
 
     private var canOfferUpdate: Bool {
         !model.scanning && (model.screen == .home || model.screen == .settings)
+    }
+
+    // Keep ownership here so a controller view disappearing during a mode
+    // change cannot switch the idle timer back on under the next controller.
+    private var keepScreenAwake: Bool {
+        scenePhase == .active && (model.screen == .controller || model.screen == .nunchuk)
     }
 
     /// Apaisado fijo mientras el GamePad o el mando + Nunchuk estén en
@@ -45,7 +52,9 @@ struct RootView: View {
         // Al salir del mando, como estaba
         .onChange(of: orientationMask) { m in OrientationLock.set(m) }
         .onChange(of: canOfferUpdate) { updates.setPresentationAllowed($0) }
+        .onChange(of: keepScreenAwake) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = keepScreenAwake
             OrientationLock.set(orientationMask)
             updates.setPresentationAllowed(canOfferUpdate)
             updates.setForeground(UIApplication.shared.applicationState == .active)

@@ -49,7 +49,6 @@ final class LinkService {
         phase = .initial
         lastMode = nil
         ButtonState.shared.reset()
-        UIApplication.shared.isIdleTimerDisabled = true
         attempt = 0
         connect(pairing)
     }
@@ -59,7 +58,6 @@ final class LinkService {
         if case .connected = link.link { UiSounds.shared.disconnect() }
         cancelReconnect()
         teardownLink()
-        UIApplication.shared.isIdleTimerDisabled = false
         if link.link.alive { link.publish(.disconnected) }
     }
 

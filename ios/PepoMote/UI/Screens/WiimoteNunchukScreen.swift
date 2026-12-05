@@ -187,7 +187,6 @@ struct WiimoteNunchukScreen: View {
             rotation = OrientationLock.frameRotation(OrientationLock.current)
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
             UIDevice.current.beginGeneratingDeviceOrientationNotifications()
             rotation = OrientationLock.frameRotation(OrientationLock.current)
             applyEngine()
@@ -196,7 +195,6 @@ struct WiimoteNunchukScreen: View {
             // Vertical o Salir: el Wiimote de siempre, y nada queda pulsado ni
             // inclinado; la prueba del lado sin confirmar se olvida
             model.nunchukSideProvisional = nil
-            UIApplication.shared.isIdleTimerDisabled = false
             press.releaseAll()
             if let engine = link.motion {
                 engine.kind = .wiimote

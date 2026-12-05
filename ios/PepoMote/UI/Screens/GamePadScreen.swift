@@ -271,7 +271,6 @@ struct GamePadScreen: View {
             rotation = OrientationLock.frameRotation(OrientationLock.current)
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
             UIDevice.current.beginGeneratingDeviceOrientationNotifications()
             rotation = OrientationLock.frameRotation(OrientationLock.current)
             applyEngine()
@@ -286,7 +285,6 @@ struct GamePadScreen: View {
             // Al cambiar de pantalla, la pantalla nueva ya puede haber
             // configurado el motor. La anterior no debe deshacerlo al irse.
             if model.screen != .controller || Route.route(link.link, link.intent) == .gamePad {
-                UIApplication.shared.isIdleTimerDisabled = false
                 if let engine = link.motion {
                     engine.kind = link.role == LinkState.roleNunchuk ? .nunchuk : .wiimote
                     engine.rotation = Frame.rotation0
@@ -304,14 +302,21 @@ struct GamePadScreen: View {
         let m = PadMetrics(size: size, noScreen: noScreenPref, pro: pro, switchPad: switchPad, retroPad: retroPad, universalPad: universalPad, needs: layout.needs)
         let wantScreen = self.wantScreen
         let fullScreen = self.fullScreen
-        // Tamaño que se pide al PC: en pantalla completa, el área entera en
-        // píxeles (como mucho 854×480, estable); si no, lo de siempre
-        let request = fullScreen
-            ? FullScreenMetrics.streamRequest(
+        let dimensions: (Int, Int)
+        if largeScreen {
+            dimensions = (ScreenClient.nativeWidth, ScreenClient.nativeHeight)
+        } else if fullScreen {
+            dimensions = FullScreenMetrics.streamRequest(
                 containerPxW: Int((size.width * displayScale).rounded()),
                 containerPxH: Int((size.height * displayScale).rounded())
             )
-            : m.screenRequest(scale: displayScale)
+        } else {
+            dimensions = m.screenRequest(scale: displayScale)
+        }
+        let request = ScreenLink.Request(
+            width: dimensions.0, height: dimensions.1,
+            quality: largeScreen ? 80 : ScreenClient.quality
+        )
         let onKeyboard: (() -> Void)? = operative && connected?.hasKeyboard == true ? { openKeyboard() } : nil
         return Group {
             if fullScreen {
@@ -326,13 +331,17 @@ struct GamePadScreen: View {
             }
         }
         .onChange(of: wantScreen) { want in
-            if want { screenLink.request(width: request.0, height: request.1) } else { screenLink.release() }
+            if want {
+                screenLink.request(request)
+            } else {
+                screenLink.release()
+            }
         }
-        .onChange(of: [request.0, request.1]) { px in
-            if wantScreen { screenLink.request(width: px[0], height: px[1]) }
+        .onChange(of: request) { settings in
+            if wantScreen { screenLink.request(settings) }
         }
         .onAppear {
-            if wantScreen { screenLink.request(width: request.0, height: request.1) }
+            if wantScreen { screenLink.request(request) }
             else { screenLink.release() }
         }
         // Primera vez: el lado del apaisado lo ha elegido iOS; se pregunta si es
@@ -381,10 +390,6 @@ struct GamePadScreen: View {
     private func largeScreenContent(size: CGSize, m: PadMetrics, connected: ConnectedLink) -> some View {
         let opacity = min(max(overlayOpacity, AppPrefs.gamePadOverlayOpacityRange.lowerBound),
                           AppPrefs.gamePadOverlayOpacityRange.upperBound)
-        // Keep the existing stream request. Enlarging the view does not ask
-        // the receiver to send bigger JPEG frames.
-        let video = FullScreenMetrics.fitRect(container: size, image: nil)
-        let controlWidth = min(size.width, video.w + m.clickSize * 2)
         return ZStack(alignment: .top) {
             FullScreenTouchView(size: size, client: screenLink.client)
             PadSelector(link: connected, width: m.w, compact: true, switchPad: false)
@@ -394,11 +399,12 @@ struct GamePadScreen: View {
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
                 HStack(spacing: 0) {
-                    LeftColumn(m: m, layout: layout)
+                    LeftColumn(m: m, layout: layout, pinToEdge: true)
                     Spacer(minLength: 0)
-                    RightColumn(m: m, layout: layout)
+                    RightColumn(m: m, layout: layout, pinToEdge: true)
                 }
-                .frame(width: controlWidth)
+                .padding(.horizontal, m.gap)
+                .frame(maxWidth: .infinity)
                 CenterColumn(m: m, layout: layout, client: nil, showTouchScreen: false)
                     .frame(height: m.bottomRowH, alignment: .center)
             }
@@ -520,6 +526,7 @@ private struct LeftColumn: View {
     let m: PadMetrics
     /// La plantilla de consola (RetroArch); el RetroPad fuera de RetroArch.
     let layout: RetroLayout
+    var pinToEdge = false
 
     // Hombros y stick según la plantilla: sin stick, la cruceta ocupa su hueco y crece
     private var shoulders: some View {
@@ -574,7 +581,7 @@ private struct LeftColumn: View {
                 if !layout.leftStick { Spacer(minLength: 0) }
             }
         }
-        .frame(width: m.sideW, height: m.bodyH)
+        .frame(width: m.sideW, height: m.bodyH, alignment: pinToEdge ? .leading : .center)
     }
 }
 
@@ -583,6 +590,7 @@ private struct LeftColumn: View {
 private struct RightColumn: View {
     let m: PadMetrics
     let layout: RetroLayout
+    var pinToEdge = false
 
     private var shoulders: some View {
         VStack(alignment: .trailing, spacing: m.gap) {
@@ -639,7 +647,7 @@ private struct RightColumn: View {
                 if !hasRight { Spacer(minLength: 0) }
             }
         }
-        .frame(width: m.sideW, height: m.bodyH)
+        .frame(width: m.sideW, height: m.bodyH, alignment: pinToEdge ? .trailing : .center)
     }
 }
 

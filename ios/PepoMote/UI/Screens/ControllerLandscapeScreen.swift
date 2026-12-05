@@ -153,13 +153,11 @@ struct ControllerLandscapeScreen: View {
             rotation = OrientationLock.frameRotation(OrientationLock.current)
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
             UIDevice.current.beginGeneratingDeviceOrientationNotifications()
             rotation = OrientationLock.frameRotation(OrientationLock.current)
             applyEngine()
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
             link.motion?.rotation = Frame.rotation0
             link.motion?.pointerHold = false
             press.releaseAll() // nada queda pulsado al salir

@@ -14,9 +14,10 @@ final class ScreenLink: ObservableObject {
         let sessionId: UInt32
     }
 
-    private struct Request: Equatable {
+    struct Request: Equatable {
         let width: Int
         let height: Int
+        let quality: Int
     }
 
     private struct Live: Equatable {
@@ -45,8 +46,8 @@ final class ScreenLink: ObservableObject {
     }
 
     /// La pantalla GamePad operativa y como GamePad: tamaño máximo que quiere (píxeles).
-    func request(width: Int, height: Int) {
-        request = Request(width: width, height: height)
+    func request(_ settings: Request) {
+        request = settings
         reconcile()
     }
 
@@ -72,7 +73,7 @@ final class ScreenLink: ObservableObject {
         if let w = wanted {
             let c = ScreenClient(
                 host: w.endpoint.host, port: w.endpoint.port, sessionId: w.endpoint.sessionId,
-                maxWidth: w.request.width, maxHeight: w.request.height
+                maxWidth: w.request.width, maxHeight: w.request.height, quality: w.request.quality
             )
             c.start()
             client = c
