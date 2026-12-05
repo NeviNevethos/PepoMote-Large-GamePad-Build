@@ -167,6 +167,7 @@ struct GamePadScreen: View {
     @AppStorage(AppPrefs.gamePadNoScreenKey) private var noScreenPref = false
     @AppStorage(AppPrefs.gamePadFullScreenKey) private var fullScreenPref = false
     @AppStorage(AppPrefs.gamePadFullScreenKeyboardKey) private var fullScreenKb = true
+    @AppStorage(AppPrefs.gamePadAudioKey) private var gamePadAudio = false
     @AppStorage(AppPrefs.gamePadResolutionKey) private var resolutionHeight = GamePadResolution.automatic.rawValue
     @AppStorage(AppPrefs.gamePadOverlayKey) private var overlayPref = false
     @AppStorage(AppPrefs.gamePadOverlayOpacityKey) private var overlayOpacity = AppPrefs.defaultGamePadOverlayOpacity
@@ -340,12 +341,14 @@ struct GamePadScreen: View {
                 screenLink.release()
             }
         }
+        .onChange(of: wantScreen && gamePadAudio) { screenLink.requestAudio($0) }
         .onChange(of: request) { settings in
             if wantScreen { screenLink.request(settings) }
         }
         .onAppear {
             if wantScreen { screenLink.request(request) }
             else { screenLink.release() }
+            screenLink.requestAudio(wantScreen && gamePadAudio)
         }
         // Primera vez: el lado del apaisado lo ha elegido iOS; se pregunta si es
         // el bueno y se guarda para siempre (Ajustes; aparte del mando + Nunchuk).

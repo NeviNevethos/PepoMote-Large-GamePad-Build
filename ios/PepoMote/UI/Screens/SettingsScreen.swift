@@ -15,6 +15,7 @@ struct SettingsScreen: View {
     @State private var fullScreen = AppPrefs.gamePadFullScreen
     @State private var fullScreenKb = AppPrefs.gamePadFullScreenKeyboard
     @State private var gamePadOverlay = AppPrefs.gamePadOverlay
+    @AppStorage(AppPrefs.gamePadAudioKey) private var gamePadAudio = false
     @AppStorage(AppPrefs.gamePadResolutionKey) private var resolutionHeight = GamePadResolution.automatic.rawValue
     @AppStorage(AppPrefs.gamePadOverlayOpacityKey) private var overlayOpacity = AppPrefs.defaultGamePadOverlayOpacity
     @State private var ownNunchuk = AppPrefs.ownNunchuk
@@ -84,6 +85,7 @@ struct SettingsScreen: View {
                     .onChange(of: fullScreenKb) { AppPrefs.gamePadFullScreenKeyboard = $0 }
                     overlaySettings
                     resolutionSettings
+                    SettingRow(title: tr("gamepad_audio_title"), subtitle: tr("gamepad_audio_sub"), on: $gamePadAudio)
                     // Lado del GamePad de Wii U: el suyo, aparte del mando + Nunchuk
                     SideRow(title: tr("side_gamepad_title"), subtitle: tr("side_gamepad_sub"), side: model.gamePadSide) { model.saveGamePadSide($0) }
                     // Avisos del receptor sobre el mando al cambiar de modo

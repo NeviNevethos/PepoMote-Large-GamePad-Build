@@ -32,6 +32,9 @@ final class ScreenLink: ObservableObject {
     private var request: Request?
     private var foreground = false
     private var live: Live?
+    private var wantsAudio = false
+    private var audioEndpoint: Endpoint?
+    private var audioClient: GamePadAudioClient?
 
     /// El servicio, con el `ok` de un mando (un Nunchuk no tiene pantalla).
     func bind(host: String, port: Int, sessionId: UInt32) {
@@ -51,9 +54,15 @@ final class ScreenLink: ObservableObject {
         reconcile()
     }
 
+    func requestAudio(_ enabled: Bool) {
+        wantsAudio = enabled
+        reconcileAudio()
+    }
+
     /// La pantalla GamePad se va (o deja de ser GamePad).
     func release() {
         request = nil
+        wantsAudio = false
         reconcile()
     }
 
@@ -63,7 +72,21 @@ final class ScreenLink: ObservableObject {
         reconcile()
     }
 
+    private func reconcileAudio() {
+        let wanted = foreground && wantsAudio ? endpoint : nil
+        guard wanted != audioEndpoint else { return }
+        audioClient?.close()
+        audioClient = nil
+        audioEndpoint = wanted
+        if let wanted {
+            let client = GamePadAudioClient(host: wanted.host, port: wanted.port, sessionID: wanted.sessionId)
+            audioClient = client
+            client.start()
+        }
+    }
+
     private func reconcile() {
+        reconcileAudio()
         var wanted: Live?
         if let ep = endpoint, let req = request, foreground { wanted = Live(endpoint: ep, request: req) }
         if wanted == live { return }

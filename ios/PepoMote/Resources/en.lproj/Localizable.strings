@@ -80,6 +80,8 @@
 "noscreen_title" = "GamePad without touch screen";
 "noscreen_sub" = "Removes the Wii U GamePad's screen (and the second screen) so the buttons get bigger";
 "fullscreen_title" = "GamePad screen full screen";
+"gamepad_audio_title" = "GamePad audio";
+"gamepad_audio_sub" = "Play GamePad sound on this device with a compatible receiver.";
 "gamepad_resolution_title" = "GamePad resolution";
 "gamepad_resolution_sub" = "Lower resolutions send less video data.";
 "gamepad_resolution_auto" = "Auto";

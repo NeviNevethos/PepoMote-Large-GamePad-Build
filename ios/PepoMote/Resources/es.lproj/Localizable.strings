@@ -80,6 +80,8 @@
 "noscreen_title" = "GamePad sin pantalla táctil";
 "noscreen_sub" = "Quita la pantalla del GamePad de Wii U (y la doble pantalla) para que los botones sean más grandes";
 "fullscreen_title" = "Pantalla del GamePad a pantalla completa";
+"gamepad_audio_title" = "Audio del GamePad";
+"gamepad_audio_sub" = "Reproduce el audio del GamePad en este dispositivo con un receptor compatible.";
 "gamepad_resolution_title" = "Resolución del GamePad";
 "gamepad_resolution_sub" = "Una resolución menor reduce los datos de vídeo.";
 "gamepad_resolution_auto" = "Automática";
