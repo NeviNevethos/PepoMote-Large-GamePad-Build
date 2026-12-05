@@ -1,0 +1,3 @@
+PepoMote from https://github.com/PepoTechYT/PepoMote
+Source revision 8458aa2c559feae9095a0b5fc4b5afe52d0602eb
+Local changes add the optional Large GamePad screen and control opacity settings for iOS.
