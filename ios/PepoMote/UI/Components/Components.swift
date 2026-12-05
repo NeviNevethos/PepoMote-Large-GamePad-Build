@@ -235,6 +235,7 @@ struct RoundButton: View {
         .animation(.easeOut(duration: 0.08), value: down)
         .contentShape(Circle())
         .pressBit(bit: bit, circular: true, pop: pop, down: $down)
+        .editableGamePadControl(.button(bit))
     }
 }
 
@@ -262,6 +263,7 @@ struct ShoulderButton: View {
         .animation(.easeOut(duration: 0.08), value: down)
         .contentShape(shape)
         .pressBit(bit: bit, circular: false, down: $down)
+        .editableGamePadControl(.button(bit))
     }
 }
 
@@ -299,12 +301,21 @@ struct TriggerZone: View {
 /// al salir del centro.
 struct AnalogStick: View {
     let size: CGFloat
+    var overlayControl: GamePadOverlayControl? = nil
     let onStick: (Int, Int) -> Void
     @State private var active = false
     @State private var knob: CGSize = .zero
     @State private var centered = true
 
     var body: some View {
+        if let overlayControl {
+            stick.editableGamePadControl(overlayControl)
+        } else {
+            stick
+        }
+    }
+
+    private var stick: some View {
         let knobSize = size * 0.46
         let travel = (size - knobSize) / 2
         return ZStack {

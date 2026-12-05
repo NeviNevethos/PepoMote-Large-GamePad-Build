@@ -169,6 +169,7 @@ struct GamePadScreen: View {
     @AppStorage(AppPrefs.gamePadFullScreenKeyboardKey) private var fullScreenKb = true
     @AppStorage(AppPrefs.gamePadAudioKey) private var gamePadAudio = false
     @AppStorage(AppPrefs.gamePadResolutionKey) private var resolutionHeight = GamePadResolution.automatic.rawValue
+    @AppStorage(AppPrefs.gamePadOverlayHiddenKey) private var overlayHidden = false
     @AppStorage(AppPrefs.gamePadOverlayKey) private var overlayPref = false
     @AppStorage(AppPrefs.gamePadOverlayOpacityKey) private var overlayOpacity = AppPrefs.defaultGamePadOverlayOpacity
     /// Mando universal: ¿mover el móvil mueve el stick derecho? Se pregunta
@@ -178,6 +179,8 @@ struct GamePadScreen: View {
     @State private var warnedOld = false
     @Environment(\.displayScale) private var displayScale
     @State private var keyboardOpen = false
+    @State private var settingsOpen = false
+    @StateObject private var overlayEditor = GamePadOverlayEditor()
     @State private var rotation: Int = OrientationLock.frameRotation(OrientationLock.current)
     /// Dónde está cada botón, para «Pulsar deslizando».
     @StateObject private var press = PressRegistry()
@@ -234,7 +237,7 @@ struct GamePadScreen: View {
                 // El primero: recoge los dedos que nacen fuera de los botones.
                 // Inerte mientras no hay mando (esperando el modo) o solo está
                 // la pantalla de Cemu
-                SlideCanvas(enabled: operative && !fullScreen)
+                SlideCanvas(enabled: operative && !fullScreen && !(largeScreen && (overlayHidden || overlayEditor.isEditing)))
                 content(size: geo.size)
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -255,6 +258,14 @@ struct GamePadScreen: View {
         .sheet(isPresented: $keyboardOpen) {
             KeyboardSheet { keyboardOpen = false }
         }
+        .sheet(isPresented: $settingsOpen) {
+            SettingsScreen(onClose: { settingsOpen = false })
+        }
+        .onChange(of: settingsOpen) { opened in
+            if opened { releaseOverlayInput() }
+        }
+        .onChange(of: overlayHidden) { _ in releaseOverlayInput() }
+        .onChange(of: overlayEditor.isEditing) { _ in releaseOverlayInput() }
         // Solo con el modo confirmado el motor emite como GamePad; si el modo se
         // va (Mando de Wii) o se sale, vuelve lo de antes
         .onChange(of: operative) { _ in applyEngine() }
@@ -263,9 +274,9 @@ struct GamePadScreen: View {
         // el teclado está abierto
         .onChange(of: keyboardOpen) { _ in applyEngine() }
         .onChange(of: layoutIdentity) { _ in ButtonState.shared.reset(); applyEngine() }
-        .onChange(of: largeScreen) { _ in
-            press.releaseAll()
-            ButtonState.shared.reset()
+        .onChange(of: largeScreen) { large in
+            if !large { overlayEditor.finish() }
+            releaseOverlayInput()
         }
         .onChange(of: rotation) { _ in ButtonState.shared.reset(); applyEngine() }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
@@ -326,7 +337,7 @@ struct GamePadScreen: View {
             if fullScreen {
                 FullScreenGamePadView(
                     size: size, client: screenLink.client, showKeyboard: fullScreenKb && connected?.hasKeyboard == true,
-                    onKeyboard: { openKeyboard() }, onDisconnect: onDisconnect
+                    onKeyboard: { openKeyboard() }, onSettings: { settingsOpen = true }, onDisconnect: onDisconnect
                 )
             } else if largeScreen {
                 largeScreenContent(size: size, m: m)
@@ -355,7 +366,7 @@ struct GamePadScreen: View {
         // Con la tarjeta de la cabecera abierta se espera a que se pliegue (si
         // no, se solaparían) y, cuando no se pliega sola, se pone debajo
         .overlay(alignment: .top) {
-            if model.gamePadSide == .unset, fullScreen || !headerExpanded || !autoCollapse {
+            if model.gamePadSide == .unset, !overlayEditor.isEditing, fullScreen || !headerExpanded || !autoCollapse {
                 let shown = LandscapeSide.effective(saved: LandscapeSide.current(OrientationLock.current), provisional: model.gamePadSideProvisional)
                 SideAskCard(
                     title: tr(retroPad ? "side_ask_retroarch" : switchPad ? "side_ask" : "side_ask_gamepad"),
@@ -380,7 +391,7 @@ struct GamePadScreen: View {
         // La última: la tarjeta desplegada gana al selector, a los controles y
         // al aviso. A pantalla completa no hay cabecera
         .overlay(alignment: .top) {
-            if !fullScreen {
+            if !fullScreen && !overlayEditor.isEditing {
                 header(operative: operative, onKeyboard: onKeyboard, width: m.w).background(
                     GeometryReader { g in
                         Color.clear
@@ -399,26 +410,62 @@ struct GamePadScreen: View {
         let video = FullScreenMetrics.fitRect(container: size, image: nil)
         let controlWidth = min(size.width, video.w + m.clickSize * 2)
         return ZStack(alignment: .top) {
-            FullScreenTouchView(size: size, client: screenLink.client)
+            if overlayEditor.isEditing {
+                FullScreenTouchView(size: size, client: screenLink.client)
+                    .allowsHitTesting(false)
+            } else {
+                FullScreenTouchView(size: size, client: screenLink.client)
+            }
             NoticeBanner()
                 .padding(.top, m.headerH + m.gap)
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
-            ZStack(alignment: .bottom) {
-                HStack(spacing: 0) {
-                    LeftColumn(m: m, layout: layout)
-                    Spacer(minLength: 0)
-                    RightColumn(m: m, layout: layout)
+            if !overlayHidden {
+                ZStack(alignment: .bottom) {
+                    HStack(spacing: 0) {
+                        LeftColumn(m: m, layout: layout)
+                        Spacer(minLength: 0)
+                        RightColumn(m: m, layout: layout)
+                    }
+                    .frame(width: controlWidth)
+                    CenterColumn(m: m, layout: layout, client: nil, showTouchScreen: false)
+                        .frame(height: m.bottomRowH, alignment: .center)
                 }
-                .frame(width: controlWidth)
-                CenterColumn(m: m, layout: layout, client: nil, showTouchScreen: false)
-                    .frame(height: m.bottomRowH, alignment: .center)
+                .padding(.bottom, m.gap)
+                .opacity(overlayEditor.isEditing ? 1 : opacity)
+                .id(layoutIdentity)
+                .environment(\.gamePadOverlayContext, GamePadOverlayContext(editor: overlayEditor, size: size))
             }
-            .padding(.bottom, m.gap)
-            .opacity(opacity)
-            .id(layoutIdentity)
         }
+        .overlay(alignment: .top) {
+            if overlayEditor.isEditing {
+                GamePadOverlayEditBar(editor: overlayEditor)
+                    .padding(.top, 4)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !overlayEditor.isEditing {
+                HStack(spacing: 0) {
+                    if !overlayHidden {
+                        GamePadToolButton(symbol: "pencil", title: tr("gamepad_edit_controls")) {
+                            overlayEditor.isEditing = true
+                        }
+                    }
+                    GamePadToolButton(
+                        symbol: overlayHidden ? "eye.slash" : "gamecontroller",
+                        title: tr(overlayHidden ? "gamepad_show_controls" : "gamepad_hide_controls")
+                    ) {
+                        overlayHidden.toggle()
+                    }
+                }
+            }
+        }
+    }
+
+    private func releaseOverlayInput() {
+        press.releaseAll()
+        ButtonState.shared.reset()
     }
 
     /// Cabecera plegable: la pastilla con el modo y, a su lado y siempre a la
@@ -437,6 +484,11 @@ struct GamePadScreen: View {
             beside: {
                 if let onKeyboard {
                     KeyboardButton(compact: true, action: onKeyboard).fixedSize()
+                }
+                if link.link.connected?.mode == LinkState.modeCemu {
+                    GamePadToolButton(symbol: "gearshape", title: tr("channel_settings")) {
+                        settingsOpen = true
+                    }
                 }
             }
         ) {
@@ -554,7 +606,7 @@ private struct LeftColumn: View {
 
     @ViewBuilder private var stick: some View {
         if layout.leftStick {
-            AnalogStick(size: m.padSize) { x, y in ButtonState.shared.setStick(x, y) }
+            AnalogStick(size: m.padSize, overlayControl: .leftStick) { x, y in ButtonState.shared.setStick(x, y) }
         }
     }
 
@@ -617,7 +669,7 @@ private struct RightColumn: View {
     /// El hueco del stick derecho: stick, los botones C de N64 o nada.
     @ViewBuilder private var stick: some View {
         switch layout.rightStick {
-        case .analog: AnalogStick(size: m.padSize) { x, y in ButtonState.shared.setStick2(x, y) }
+        case .analog: AnalogStick(size: m.padSize, overlayControl: .rightStick) { x, y in ButtonState.shared.setStick2(x, y) }
         case .cbuttons: CButtons(size: m.padSize) { x, y in ButtonState.shared.setStick2(x, y) }
         case RightStick.none: EmptyView()
         }
@@ -860,6 +912,7 @@ private struct FullScreenGamePadView: View {
     let client: ScreenClient?
     let showKeyboard: Bool
     let onKeyboard: () -> Void
+    let onSettings: () -> Void
     let onDisconnect: () -> Void
 
     var body: some View {
@@ -878,6 +931,7 @@ private struct FullScreenGamePadView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr("exit"))
                 Spacer()
+                GamePadToolButton(symbol: "gearshape", title: tr("channel_settings"), action: onSettings)
                 if showKeyboard {
                     KeyboardButton(compact: true, action: onKeyboard).opacity(0.7)
                 }

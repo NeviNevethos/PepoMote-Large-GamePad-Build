@@ -85,6 +85,13 @@
 "gamepad_resolution_title" = "GamePad resolution";
 "gamepad_resolution_sub" = "Lower resolutions send less video data.";
 "gamepad_resolution_auto" = "Auto";
+"gamepad_edit_controls" = "Edit controls";
+"gamepad_edit_tip" = "Drag a control to move it. Tap one to resize it.";
+"gamepad_control_size" = "Size";
+"gamepad_reset_layout" = "Reset layout";
+"gamepad_done_editing" = "Done";
+"gamepad_hide_controls" = "Hide controls";
+"gamepad_show_controls" = "Show controls";
 "gamepad_overlay_title" = "Large GamePad screen";
 "gamepad_overlay_sub" = "Keep the touchscreen and motion controls, with translucent buttons over the video.";
 "gamepad_overlay_opacity" = "Control opacity";

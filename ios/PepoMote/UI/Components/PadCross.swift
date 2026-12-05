@@ -48,6 +48,7 @@ struct PadCross: View {
                 .onEnded { _ in release() }
         )
         .onDisappear { release() }
+        .editableGamePadControl(.dpad)
     }
 
     private func apply(dx: CGFloat, dy: CGFloat, half: CGFloat) {

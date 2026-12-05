@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor
 struct SettingsScreen: View {
+    var onClose: (() -> Void)? = nil
     @EnvironmentObject var model: AppModel
     @ObservedObject private var updates = UpdateManager.shared
     @State private var kbClick = AppPrefs.keyboardClickFirst
@@ -113,28 +114,32 @@ struct SettingsScreen: View {
                     if let release = updates.release {
                         UpdateCard(release: release)
                     }
-                    Button(action: {
-                        model.linkRole = LinkState.roleWiimote // QR desde Ajustes: mando
-                        LinkState.shared.pendingMode = nil
-                        model.openPair()
-                    }) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("link_other_pc")).pepoTitle()
-                            Text(tr("link_other_pc_sub")).pepoBody()
+                    if onClose == nil {
+                        Button(action: {
+                            model.linkRole = LinkState.roleWiimote // QR desde Ajustes: mando
+                            LinkState.shared.pendingMode = nil
+                            model.openPair()
+                        }) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr("link_other_pc")).pepoTitle()
+                                Text(tr("link_other_pc_sub")).pepoBody()
+                            }
+                            .padding(18)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .pepoCard()
                         }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .pepoCard()
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                     Text(tr("sens_note")).pepoBody().frame(maxWidth: .infinity, alignment: .leading)
                     Text(tr("ios_note")).pepoBody().frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             Spacer(minLength: 8)
             Text(tr("about", UpdateCheck.current?.description ?? "?")).pepoBody().frame(maxWidth: .infinity)
-            TextLink(title: tr("back")) { model.screen = .home }
-                .frame(maxWidth: .infinity)
+            TextLink(title: tr(onClose == nil ? "back" : "gamepad_done_editing")) {
+                if let onClose { onClose() } else { model.screen = .home }
+            }
+            .frame(maxWidth: .infinity)
             Spacer().frame(height: 16)
         }
         .padding(.horizontal, 20)
