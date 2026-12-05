@@ -5,6 +5,8 @@ import Network
 final class GamePadAudioClient {
     private static let frames: AVAudioFrameCount = 576
     private static let packetBytes = 4 + Int(frames) * 4
+    private static let startBuffers = 5 // 60 ms to absorb Wi-Fi jitter
+    private static let maxBuffers = 12  // 144 ms cap to limit audio lag
     private let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
     private let queue = DispatchQueue(label: "pepomote.gamepad-audio")
     private let engine = AVAudioEngine()
@@ -96,12 +98,10 @@ final class GamePadAudioClient {
 
     private func enqueue(_ pcm: Data) {
         if !engine.isRunning {
-            player.stop()
-            playbackGeneration += 1
-            pendingBuffers = 0
+            resetPlayback()
             do { try engine.start() } catch { return }
         }
-        guard pendingBuffers < 4,
+        guard pendingBuffers < Self.maxBuffers,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: Self.frames),
               let channels = buffer.floatChannelData else { return }
         buffer.frameLength = Self.frames
@@ -116,13 +116,17 @@ final class GamePadAudioClient {
         }
         pendingBuffers += 1
         let generation = playbackGeneration
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+        // Count queued audio at the player, before downstream and hardware latency.
+        player.scheduleBuffer(buffer, completionCallbackType: .dataRendered) { [weak self] _ in
             guard let self else { return }
             self.queue.async {
-                if self.playbackGeneration == generation { self.pendingBuffers -= 1 }
+                guard self.playbackGeneration == generation else { return }
+                self.pendingBuffers -= 1
+                // After an underrun, collect another group before resuming.
+                if self.pendingBuffers == 0 { self.player.pause() }
             }
         }
-        if !player.isPlaying && pendingBuffers >= 2 { player.play() }
+        if !player.isPlaying && pendingBuffers >= Self.startBuffers { player.play() }
     }
 
     private func armTimeout(_ socket: NWConnection) {
@@ -148,9 +152,13 @@ final class GamePadAudioClient {
         connection = nil
         received.removeAll()
         accepted = false
+        resetPlayback()
+        engine.stop()
+    }
+
+    private func resetPlayback() {
         playbackGeneration += 1
         pendingBuffers = 0
         player.stop()
-        engine.stop()
     }
 }
