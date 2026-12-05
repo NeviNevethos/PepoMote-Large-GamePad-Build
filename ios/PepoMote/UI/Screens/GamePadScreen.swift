@@ -329,7 +329,7 @@ struct GamePadScreen: View {
                     onKeyboard: { openKeyboard() }, onDisconnect: onDisconnect
                 )
             } else if largeScreen {
-                largeScreenContent(m: m)
+                largeScreenContent(size: size, m: m)
             } else {
                 normalContent(m: m, connected: connected, operative: operative)
             }
@@ -393,38 +393,31 @@ struct GamePadScreen: View {
         }
     }
 
-    private func largeScreenContent(m: PadMetrics) -> some View {
+    private func largeScreenContent(size: CGSize, m: PadMetrics) -> some View {
         let opacity = min(max(overlayOpacity, AppPrefs.gamePadOverlayOpacityRange.lowerBound),
                           AppPrefs.gamePadOverlayOpacityRange.upperBound)
-        return ZStack(alignment: .bottom) {
-            GeometryReader { video in
-                FullScreenTouchView(
-                    size: video.size, client: screenLink.client, overlayControls: press,
-                    touchOrigin: video.frame(in: .named(PressRegistry.padSpace)).origin
-                )
-            }
-            .ignoresSafeArea(.container, edges: .vertical)
-
+        let video = FullScreenMetrics.fitRect(container: size, image: nil)
+        let controlWidth = min(size.width, video.w + m.clickSize * 2)
+        return ZStack(alignment: .top) {
+            FullScreenTouchView(size: size, client: screenLink.client)
+            NoticeBanner()
+                .padding(.top, m.headerH + m.gap)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
                 HStack(spacing: 0) {
-                    LeftColumn(m: m, layout: layout, pinToEdge: true)
+                    LeftColumn(m: m, layout: layout)
                     Spacer(minLength: 0)
-                    RightColumn(m: m, layout: layout, pinToEdge: true)
+                    RightColumn(m: m, layout: layout)
                 }
-                .padding(.horizontal, m.gap)
-                .frame(maxWidth: .infinity)
+                .frame(width: controlWidth)
                 CenterColumn(m: m, layout: layout, client: nil, showTouchScreen: false)
                     .frame(height: m.bottomRowH, alignment: .center)
             }
             .padding(.bottom, m.gap)
             .opacity(opacity)
             .id(layoutIdentity)
-            .zIndex(1)
-        }
-        .overlay(alignment: .top) {
-            NoticeBanner()
-                .padding(.top, m.headerH + m.gap)
-                .allowsHitTesting(false)
         }
     }
 
@@ -546,7 +539,6 @@ private struct LeftColumn: View {
     let m: PadMetrics
     /// La plantilla de consola (RetroArch); el RetroPad fuera de RetroArch.
     let layout: RetroLayout
-    var pinToEdge = false
 
     // Hombros y stick según la plantilla: sin stick, la cruceta ocupa su hueco y crece
     private var shoulders: some View {
@@ -601,7 +593,7 @@ private struct LeftColumn: View {
                 if !layout.leftStick { Spacer(minLength: 0) }
             }
         }
-        .frame(width: m.sideW, height: m.bodyH, alignment: pinToEdge ? .leading : .center)
+        .frame(width: m.sideW, height: m.bodyH)
     }
 }
 
@@ -610,7 +602,6 @@ private struct LeftColumn: View {
 private struct RightColumn: View {
     let m: PadMetrics
     let layout: RetroLayout
-    var pinToEdge = false
 
     private var shoulders: some View {
         VStack(alignment: .trailing, spacing: m.gap) {
@@ -667,7 +658,7 @@ private struct RightColumn: View {
                 if !hasRight { Spacer(minLength: 0) }
             }
         }
-        .frame(width: m.sideW, height: m.bodyH, alignment: pinToEdge ? .trailing : .center)
+        .frame(width: m.sideW, height: m.bodyH)
     }
 }
 
@@ -903,12 +894,8 @@ private struct FullScreenGamePadView: View {
 private struct FullScreenTouchView: View {
     let size: CGSize
     let client: ScreenClient?
-    var overlayControls: PressRegistry? = nil
-    var touchOrigin: CGPoint = .zero
     @State private var finger: CGPoint?
     @State private var ignoring = false
-    @State private var overlayFinger = UUID()
-    @State private var overlayButton: UUID?
 
     private var rect: FitRect {
         FullScreenMetrics.fitRect(container: size, image: client?.image?.image.size)
@@ -939,17 +926,7 @@ private struct FullScreenTouchView: View {
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { v in
-                    guard overlayButton == nil else { return }
                     if finger == nil && !ignoring {
-                        // If SwiftUI routes the initial touch to the video layer,
-                        // use the button's measured hit area before sending a touch.
-                        let start = CGPoint(x: v.startLocation.x + touchOrigin.x,
-                                            y: v.startLocation.y + touchOrigin.y)
-                        if let overlayControls, let button = overlayControls.resolve(start) {
-                            overlayButton = button
-                            overlayControls.press(button, by: overlayFinger)
-                            return
-                        }
                         // el gesto empieza en las bandas negras: no es un toque en la pantalla
                         if !FullScreenMetrics.contains(rect, v.startLocation) {
                             ignoring = true
@@ -962,11 +939,6 @@ private struct FullScreenTouchView: View {
                     report(v.location, true)
                 }
                 .onEnded { v in
-                    if let overlayButton {
-                        overlayControls?.release(overlayButton, by: overlayFinger)
-                        self.overlayButton = nil
-                        return
-                    }
                     if ignoring {
                         ignoring = false
                         return
