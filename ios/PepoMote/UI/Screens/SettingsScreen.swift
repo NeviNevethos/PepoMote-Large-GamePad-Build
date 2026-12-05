@@ -15,6 +15,7 @@ struct SettingsScreen: View {
     @State private var fullScreen = AppPrefs.gamePadFullScreen
     @State private var fullScreenKb = AppPrefs.gamePadFullScreenKeyboard
     @State private var gamePadOverlay = AppPrefs.gamePadOverlay
+    @AppStorage(AppPrefs.gamePadResolutionKey) private var resolutionHeight = GamePadResolution.automatic.rawValue
     @AppStorage(AppPrefs.gamePadOverlayOpacityKey) private var overlayOpacity = AppPrefs.defaultGamePadOverlayOpacity
     @State private var ownNunchuk = AppPrefs.ownNunchuk
     @State private var notices = AppPrefs.receiverNotices
@@ -82,6 +83,7 @@ struct SettingsScreen: View {
                     }
                     .onChange(of: fullScreenKb) { AppPrefs.gamePadFullScreenKeyboard = $0 }
                     overlaySettings
+                    resolutionSettings
                     // Lado del GamePad de Wii U: el suyo, aparte del mando + Nunchuk
                     SideRow(title: tr("side_gamepad_title"), subtitle: tr("side_gamepad_sub"), side: model.gamePadSide) { model.saveGamePadSide($0) }
                     // Avisos del receptor sobre el mando al cambiar de modo
@@ -137,6 +139,28 @@ struct SettingsScreen: View {
         .frame(maxWidth: 620)
         .frame(maxWidth: .infinity)
         .background(Pepo.background.ignoresSafeArea())
+    }
+
+    private var resolutionSettings: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("gamepad_resolution_title")).pepoTitle()
+                Text(tr("gamepad_resolution_sub")).pepoBody()
+            }
+            Spacer()
+            Picker(tr("gamepad_resolution_title"), selection: $resolutionHeight) {
+                ForEach(GamePadResolution.allCases, id: \.rawValue) { resolution in
+                    let label = resolution == .automatic
+                        ? tr("gamepad_resolution_auto") : "\(resolution.rawValue)p"
+                    Text(verbatim: label).tag(resolution.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(Pepo.blue)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pepoCard()
     }
 
     @ViewBuilder private var overlaySettings: some View {

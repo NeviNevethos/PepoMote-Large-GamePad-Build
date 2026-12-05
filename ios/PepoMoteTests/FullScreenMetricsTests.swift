@@ -47,6 +47,14 @@ final class FullScreenMetricsTests: XCTestCase {
         XCTAssertTrue(FullScreenMetrics.fraction(FitRect(x: 0, y: 0, w: 0, h: 0), CGPoint(x: 10, y: 10)) == (0, 0))
     }
 
+    func testGamePadResolutionPresets() {
+        let automatic = (720, 405)
+        XCTAssertTrue(GamePadResolution.automatic.dimensions(automatic: automatic) == automatic)
+        XCTAssertTrue(GamePadResolution.p270.dimensions(automatic: automatic) == (480, 270))
+        XCTAssertTrue(GamePadResolution.p360.dimensions(automatic: automatic) == (640, 360))
+        XCTAssertTrue(GamePadResolution.p480.dimensions(automatic: automatic) == (854, 480))
+    }
+
     func testElTamanoPedidoAlPc() {
         XCTAssertTrue(FullScreenMetrics.streamRequest(containerPxW: 2340, containerPxH: 1080) == (854, 480))
         XCTAssertTrue(FullScreenMetrics.streamRequest(containerPxW: 720, containerPxH: 405) == (720, 405))

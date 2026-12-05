@@ -105,6 +105,7 @@ struct CollapsibleHeader<Panel: View, Beside: View>: View {
     /// ocupa justo la banda de la cabecera y su hueco (38 + 6) y nada de lo de
     /// abajo se mueve.
     private let topPadding: CGFloat
+    private let automaticallyExpands: Bool
     /// Para que la pantalla sepa si la tarjeta tapa algo (la pregunta del lado).
     private let onExpandedChange: ((Bool) -> Void)?
     /// Lo que va junto a la pastilla, siempre a la vista.
@@ -113,7 +114,7 @@ struct CollapsibleHeader<Panel: View, Beside: View>: View {
 
     @ObservedObject private var link = LinkState.shared
     /// Se entra con la tarjeta abierta (ahí están los chips y «Salir»).
-    @State private var expanded = true
+    @State private var expanded: Bool
     /// Cuenta atrás del pliegue automático.
     @State private var collapse: DispatchWorkItem?
 
@@ -122,6 +123,7 @@ struct CollapsibleHeader<Panel: View, Beside: View>: View {
         connected: Bool,
         topPadding: CGFloat = 6,
         onExpandedChange: ((Bool) -> Void)? = nil,
+        automaticallyExpands: Bool = true,
         @ViewBuilder beside: @escaping () -> Beside,
         @ViewBuilder panel: @escaping () -> Panel
     ) {
@@ -129,6 +131,8 @@ struct CollapsibleHeader<Panel: View, Beside: View>: View {
         self.connected = connected
         self.topPadding = topPadding
         self.onExpandedChange = onExpandedChange
+        self.automaticallyExpands = automaticallyExpands
+        self._expanded = State(initialValue: automaticallyExpands)
         self.beside = beside
         self.panel = panel
     }
@@ -156,8 +160,11 @@ struct CollapsibleHeader<Panel: View, Beside: View>: View {
         // Al salir de la pantalla no se queda ninguna cuenta atrás viva
         .onDisappear { cancelCollapse() }
         .onChange(of: connected) { _ in poke() }
+        .onChange(of: automaticallyExpands) { enabled in
+            if !enabled { setExpanded(false) }
+        }
         .onChange(of: link.link) { l in
-            if HeaderCollapse.expandsOn(l) { setExpanded(true) }
+            if automaticallyExpands, HeaderCollapse.expandsOn(l) { setExpanded(true) }
         }
     }
 

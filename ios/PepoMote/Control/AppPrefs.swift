@@ -203,6 +203,7 @@ enum AppPrefs {
         }
     }
 
+    static let gamePadResolutionKey = "gamePadResolution"
     static let gamePadOverlayOpacityKey = "gamePadOverlayOpacity"
     static let defaultGamePadOverlayOpacity = 0.55
     static let gamePadOverlayOpacityRange = 0.15...1.0

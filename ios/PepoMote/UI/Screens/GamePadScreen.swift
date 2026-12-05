@@ -167,6 +167,7 @@ struct GamePadScreen: View {
     @AppStorage(AppPrefs.gamePadNoScreenKey) private var noScreenPref = false
     @AppStorage(AppPrefs.gamePadFullScreenKey) private var fullScreenPref = false
     @AppStorage(AppPrefs.gamePadFullScreenKeyboardKey) private var fullScreenKb = true
+    @AppStorage(AppPrefs.gamePadResolutionKey) private var resolutionHeight = GamePadResolution.automatic.rawValue
     @AppStorage(AppPrefs.gamePadOverlayKey) private var overlayPref = false
     @AppStorage(AppPrefs.gamePadOverlayOpacityKey) private var overlayOpacity = AppPrefs.defaultGamePadOverlayOpacity
     /// Mando universal: ¿mover el móvil mueve el stick derecho? Se pregunta
@@ -302,17 +303,19 @@ struct GamePadScreen: View {
         let m = PadMetrics(size: size, noScreen: noScreenPref, pro: pro, switchPad: switchPad, retroPad: retroPad, universalPad: universalPad, needs: layout.needs)
         let wantScreen = self.wantScreen
         let fullScreen = self.fullScreen
-        let dimensions: (Int, Int)
+        let automaticDimensions: (Int, Int)
         if largeScreen {
-            dimensions = (ScreenClient.nativeWidth, ScreenClient.nativeHeight)
+            automaticDimensions = (ScreenClient.nativeWidth, ScreenClient.nativeHeight)
         } else if fullScreen {
-            dimensions = FullScreenMetrics.streamRequest(
+            automaticDimensions = FullScreenMetrics.streamRequest(
                 containerPxW: Int((size.width * displayScale).rounded()),
                 containerPxH: Int((size.height * displayScale).rounded())
             )
         } else {
-            dimensions = m.screenRequest(scale: displayScale)
+            automaticDimensions = m.screenRequest(scale: displayScale)
         }
+        let resolution = GamePadResolution(rawValue: resolutionHeight) ?? .automatic
+        let dimensions = resolution.dimensions(automatic: automaticDimensions)
         let request = ScreenLink.Request(
             width: dimensions.0, height: dimensions.1,
             quality: largeScreen ? 80 : ScreenClient.quality
@@ -324,8 +327,8 @@ struct GamePadScreen: View {
                     size: size, client: screenLink.client, showKeyboard: fullScreenKb && connected?.hasKeyboard == true,
                     onKeyboard: { openKeyboard() }, onDisconnect: onDisconnect
                 )
-            } else if largeScreen, let connected {
-                largeScreenContent(size: size, m: m, connected: connected)
+            } else if largeScreen {
+                largeScreenContent(m: m)
             } else {
                 normalContent(m: m, connected: connected, operative: operative)
             }
@@ -375,7 +378,7 @@ struct GamePadScreen: View {
         // al aviso. A pantalla completa no hay cabecera
         .overlay(alignment: .top) {
             if !fullScreen {
-                header(operative: operative, onKeyboard: onKeyboard).background(
+                header(operative: operative, onKeyboard: onKeyboard, width: m.w).background(
                     GeometryReader { g in
                         Color.clear
                             .onAppear { headerBox = g.size.height }
@@ -387,14 +390,15 @@ struct GamePadScreen: View {
         }
     }
 
-    private func largeScreenContent(size: CGSize, m: PadMetrics, connected: ConnectedLink) -> some View {
+    private func largeScreenContent(m: PadMetrics) -> some View {
         let opacity = min(max(overlayOpacity, AppPrefs.gamePadOverlayOpacityRange.lowerBound),
                           AppPrefs.gamePadOverlayOpacityRange.upperBound)
         return ZStack(alignment: .top) {
-            FullScreenTouchView(size: size, client: screenLink.client)
-            PadSelector(link: connected, width: m.w, compact: true, switchPad: false)
-                .padding(.top, m.headerH + m.gap)
-            NoticeBanner().padding(.top, m.headerH + m.selectorH + m.gap * 2)
+            GeometryReader { video in
+                FullScreenTouchView(size: video.size, client: screenLink.client)
+            }
+            .ignoresSafeArea(.container, edges: .vertical)
+            NoticeBanner().padding(.top, m.headerH + m.gap)
         }
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
@@ -417,7 +421,7 @@ struct GamePadScreen: View {
     /// Cabecera plegable: la pastilla con el modo y, a su lado y siempre a la
     /// vista, «Teclado» (jugando tiene que estar a un toque). Desplegada, la
     /// tarjeta con el PC, el estado, los chips y «Salir».
-    private func header(operative: Bool, onKeyboard: (() -> Void)?) -> some View {
+    private func header(operative: Bool, onKeyboard: (() -> Void)?, width: CGFloat) -> some View {
         CollapsibleHeader(
             handleLabel: headerLabel,
             // Esperando el eco del modo el mando está inerte: la tarjeta se
@@ -426,16 +430,22 @@ struct GamePadScreen: View {
             connected: link.link.connected != nil && operative,
             topPadding: 0,
             onExpandedChange: { headerExpanded = $0 },
+            automaticallyExpands: !largeScreen,
             beside: {
                 if let onKeyboard {
                     KeyboardButton(compact: true, action: onKeyboard).fixedSize()
                 }
             }
         ) {
-            GamePadHeaderCard(
-                link: link.link, operative: operative, wantedMode: wantedMode,
-                screen: switchPad ? nil : screenLink.client, onDisconnect: onDisconnect
-            )
+            VStack(spacing: 4) {
+                GamePadHeaderCard(
+                    link: link.link, operative: operative, wantedMode: wantedMode,
+                    screen: switchPad ? nil : screenLink.client, onDisconnect: onDisconnect
+                )
+                if largeScreen, let connected = link.link.connected {
+                    PadSelector(link: connected, width: width, compact: true, switchPad: false)
+                }
+            }
         }
     }
 

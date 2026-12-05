@@ -9,6 +9,24 @@ struct FitRect: Equatable {
     var h: CGFloat
 }
 
+enum GamePadResolution: Int, CaseIterable {
+    case automatic = 0
+    case p270 = 270
+    case p360 = 360
+    case p480 = 480
+
+    func dimensions(automatic: (Int, Int)) -> (Int, Int) {
+        switch self {
+        case .automatic:
+            return automatic
+        case .p270, .p360:
+            return (rawValue * 16 / 9, rawValue)
+        case .p480:
+            return (FullScreenMetrics.nativeW, FullScreenMetrics.nativeH)
+        }
+    }
+}
+
 /// Geometría de la «pantalla del GamePad a pantalla completa» (idéntica en
 /// Android, `FullScreenMetrics.kt`, con los mismos vectores de test): la
 /// imagen ajustada a su proporción real y centrada sobre fondo negro, el
