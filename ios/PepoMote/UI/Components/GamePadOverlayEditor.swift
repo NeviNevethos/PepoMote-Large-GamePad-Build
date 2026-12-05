@@ -203,8 +203,9 @@ struct GamePadOverlayEditBar: View {
                 Text(tr("gamepad_edit_tip")).pepoBody()
             }
             Button(tr("gamepad_reset_layout"), action: editor.reset)
-            Button(tr("gamepad_done_editing"), action: editor.finish)
-                .fontWeight(.semibold)
+            Button(action: editor.finish) {
+                Text(tr("gamepad_done_editing")).fontWeight(.semibold)
+            }
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 12)
