@@ -6,10 +6,9 @@ import UIKit
 /// puerto PMP del receptor, línea `screen` con la sesión y el tamaño máximo
 /// que cabe en la zona táctil, y de vuelta tramas `ScreenFrames` con la
 /// pantalla del GamePad de Cemu en JPEG. Todo en una cola propia: ahí se
-/// decodifica y se publica en `image` (cola principal); la UI avisa con
-/// `shown` al pintarla y entonces sale el byte de confirmación (una imagen en
-/// vuelo: la latencia no se acumula). Si nadie la pinta en `shownFallbackMs`,
-/// se confirma igualmente.
+/// decodifica y se publica en `image` (cola principal). A two-frame window
+/// ACKs decoded images and presents only the latest pending image. Older
+/// receivers keep the original `shown` ACK and fallback timer.
 ///
 /// - Sin respuesta al `screen` en 3 s (o cierre sin contestar, o `err`):
 ///   «sin pantalla» (receptor sin canal de pantalla); reintento cada 5 s.
@@ -61,8 +60,12 @@ final class ScreenClient: ObservableObject {
     /// Generación de la conexión: una confirmación de la anterior no se escribe en la nueva.
     private var gen = 0
     private var gotOk = false
+    private var pipelined = false
     private var seq = 0
     private var pendingAck = 0
+    private let presentationLock = NSLock()
+    private var pendingPresentation: ScreenImage?
+    private var presentationGeneration = 0
     private var replyTimer: DispatchWorkItem?
     private var dataTimer: DispatchWorkItem?
     private var retryTimer: DispatchWorkItem?
@@ -101,7 +104,7 @@ final class ScreenClient: ObservableObject {
 
     /// Línea `screen` (PROTOCOL.md §4.4); `session_id` va como u32.
     static func helloLine(sessionId: UInt32, w: Int, h: Int, q: Int) -> String {
-        "{\"m\":\"screen\",\"session_id\":\(sessionId),\"w\":\(w),\"h\":\(h),\"q\":\(q)}"
+        "{\"m\":\"screen\",\"session_id\":\(sessionId),\"w\":\(w),\"h\":\(h),\"q\":\(q),\"window\":2}"
     }
 
     /// `{"m":"screen","ok":true}`: el receptor acepta.
@@ -170,6 +173,7 @@ final class ScreenClient: ObservableObject {
     func close() {
         q.async {
             self.running = false
+            self.clearPresentation()
             self.retryTimer?.cancel()
             self.replyTimer?.cancel()
             self.dataTimer?.cancel()
@@ -190,6 +194,7 @@ final class ScreenClient: ObservableObject {
         gen += 1
         let myGen = gen
         gotOk = false
+        pipelined = false
         pendingAck = 0
         frames.reset()
         let tcp = NWProtocolTCP.Options()
@@ -246,6 +251,7 @@ final class ScreenClient: ObservableObject {
                 return
             }
             gotOk = true
+            pipelined = line.range(of: "\"window\"\\s*:\\s*2\\s*[,}]", options: .regularExpression) != nil
             replyTimer?.cancel()
             DispatchQueue.main.async { self.status = nil }
         }
@@ -267,8 +273,13 @@ final class ScreenClient: ObservableObject {
         }
         seq += 1
         let n = seq
-        pendingAck = n
         countImage()
+        if pipelined {
+            presentLatest(ScreenImage(seq: n, image: img))
+            writeAck(myGen)
+            return
+        }
+        pendingAck = n
         DispatchQueue.main.async { self.image = ScreenImage(seq: n, image: img) }
         // Si la UI no llega a pintarla, que no se atasque el flujo
         q.asyncAfter(deadline: .now() + .milliseconds(shownFallbackMs)) { [weak self] in
@@ -280,8 +291,37 @@ final class ScreenClient: ObservableObject {
         }
     }
 
+    private func presentLatest(_ frame: ScreenImage) {
+        presentationLock.lock()
+        let needsDispatch = pendingPresentation == nil
+        pendingPresentation = frame
+        let generation = presentationGeneration
+        presentationLock.unlock()
+        guard needsDispatch else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.presentationLock.lock()
+            guard self.presentationGeneration == generation else {
+                self.presentationLock.unlock()
+                return
+            }
+            let latest = self.pendingPresentation
+            self.pendingPresentation = nil
+            self.presentationLock.unlock()
+            self.image = latest
+        }
+    }
+
+    private func clearPresentation() {
+        presentationLock.lock()
+        presentationGeneration += 1
+        pendingPresentation = nil
+        presentationLock.unlock()
+    }
+
     /// Estado del receptor: solo lo manda cuando no tiene imagen que dar.
     private func onStatus(_ text: String) {
+        clearPresentation()
         resetFps()
         DispatchQueue.main.async {
             self.image = nil
@@ -291,6 +331,7 @@ final class ScreenClient: ObservableObject {
 
     private func unavailable(_ msg: String?) {
         guard running else { return }
+        clearPresentation()
         resetFps()
         let s = (msg ?? "").isEmpty ? ScreenClient.statusUnavailable : ScreenClient.statusDetail + (msg ?? "")
         DispatchQueue.main.async {
@@ -301,6 +342,7 @@ final class ScreenClient: ObservableObject {
 
     private func dropped() {
         guard running else { return }
+        clearPresentation()
         resetFps()
         DispatchQueue.main.async {
             self.image = nil

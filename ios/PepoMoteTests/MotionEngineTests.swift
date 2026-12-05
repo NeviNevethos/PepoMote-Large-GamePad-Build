@@ -13,9 +13,9 @@ private final class ManualMotionSource: MotionSource {
 
     func stop() { stops += 1 }
 
-    func emit(gyro: [Float], accel: [Float], quaternion: [Float]? = nil, generation: Int? = nil) {
+    func emit(gyro: [Float], accel: [Float], quaternion: [Float]? = nil, generation: Int? = nil, timestampNs: Int64? = nil) {
         handlers[generation ?? handlers.count - 1](MotionReading(
-            timestampNs: Int64(DispatchTime.now().uptimeNanoseconds),
+            timestampNs: timestampNs ?? Int64(DispatchTime.now().uptimeNanoseconds),
             quaternion: quaternion, gyro: gyro, accel: accel
         ))
     }
@@ -121,6 +121,32 @@ final class MotionEngineTests: XCTestCase {
         for offset in stride(from: 40, through: 60, by: 4) { XCTAssertEqual(float(packet, offset), 0) }
         for offset in stride(from: 24, through: 36, by: 4) { XCTAssertEqual(float(packet, offset), 0.5) }
         XCTAssertEqual(engine.lastSensorHz, 0)
+    }
+
+    func testGamePadPacketsUseSensorTimestampsAndDoNotRepeatGyroDuringGaps() throws {
+        let source = ManualMotionSource()
+        let recorder = PacketRecorder()
+        let engine = MotionEngine(sessionId: 4, kind: .gamepad, source: source, onPacket: recorder.append)
+        defer { engine.stop() }
+        engine.start()
+        var timestamps = Set<UInt64>()
+        for _ in 0..<4 {
+            let t = Int64(DispatchTime.now().uptimeNanoseconds)
+            timestamps.insert(UInt64(t / 1000))
+            source.emit(gyro: [1, 0, 0], accel: [0, 0, 9.8], quaternion: [1, 0, 0, 0], timestampNs: t)
+            runFor(0.012)
+        }
+        runFor(0.05)
+        let packets = recorder.packets
+        let motion = packets.filter { float($0, 40) == 1 }
+        XCTAssertFalse(motion.isEmpty)
+        for packet in motion {
+            let timestamp = packet[16..<24].enumerated().reduce(UInt64(0)) {
+                $0 | UInt64($1.element) << ($1.offset * 8)
+            }
+            XCTAssertTrue(timestamps.remove(timestamp) != nil)
+        }
+        XCTAssertEqual(float(try XCTUnwrap(packets.last), 40), 0)
     }
 
     /// Mando universal con el giro apagado: el paquete sale con el giroscopio

@@ -198,7 +198,7 @@ final class ScreenFramesTests: XCTestCase {
         XCTAssertNil(ScreenClient.jsonString("{\"m\":\"err\"}", "msg"))
         XCTAssertEqual(
             ScreenClient.helloLine(sessionId: 0xFFFF_FFFF, w: 640, h: 360, q: 70),
-            "{\"m\":\"screen\",\"session_id\":4294967295,\"w\":640,\"h\":360,\"q\":70}"
+            "{\"m\":\"screen\",\"session_id\":4294967295,\"w\":640,\"h\":360,\"q\":70,\"window\":2}"
         )
     }
 }

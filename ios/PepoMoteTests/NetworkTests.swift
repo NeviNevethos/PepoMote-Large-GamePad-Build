@@ -296,7 +296,7 @@ final class ScreenClientTests: XCTestCase {
         defer { rx.stop() }
         let c = client(rx)
         c.start()
-        XCTAssertEqual(rx.nextLine(), "{\"m\":\"screen\",\"session_id\":305419896,\"w\":854,\"h\":480,\"q\":70}")
+        XCTAssertEqual(rx.nextLine(), "{\"m\":\"screen\",\"session_id\":305419896,\"w\":854,\"h\":480,\"q\":70,\"window\":2}")
         rx.rawMode = true
         rx.sendLine("{\"m\":\"screen\",\"ok\":true}")
         rx.send(Data(ScreenFramesTests.frame(ScreenFrames.typeKeepalive, []) + ScreenFramesTests.frame(ScreenFrames.typeStatus, Array("Esperando…".utf8)) + ScreenFramesTests.frame(ScreenFrames.typeImage, jpeg)))
@@ -326,6 +326,22 @@ final class ScreenClientTests: XCTestCase {
         rx.sendLine("{\"m\":\"screen\",\"ok\":true}")
         rx.send(Data(ScreenFramesTests.frame(ScreenFrames.typeImage, jpeg)))
         XCTAssertEqual(rx.nextByte(), 1)
+        c.close()
+    }
+
+    func testPipelinedFramesAcknowledgeWithoutDrawing() throws {
+        let rx = try FakeReceiver()
+        defer { rx.stop() }
+        let c = client(rx)
+        c.start()
+        _ = rx.nextLine()
+        rx.rawMode = true
+        rx.sendLine("{\"m\":\"screen\",\"ok\":true,\"window\":2}")
+        let frame = ScreenFramesTests.frame(ScreenFrames.typeImage, jpeg)
+        rx.send(Data(frame + frame))
+        XCTAssertEqual(rx.nextByte(), 1)
+        XCTAssertEqual(rx.nextByte(), 1)
+        XCTAssertTrue(wait(for: c) { $0.image?.seq == 2 })
         c.close()
     }
 

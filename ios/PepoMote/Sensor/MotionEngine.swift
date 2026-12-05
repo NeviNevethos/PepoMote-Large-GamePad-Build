@@ -98,6 +98,7 @@ final class MotionEngine {
     private var seq: UInt32 = 0
     private var hasRotationVector = false
     private var lastSendNs: Int64 = 0
+    private var lastPacketNs: Int64 = 0
     private var lastSampleAtNs: Int64 = 0
     /// Media ponderada por tiempo del gyro entre envíos (∑ω·Δt y ∑Δt).
     private var gyroSum: [Float] = [0, 0, 0]
@@ -144,18 +145,20 @@ final class MotionEngine {
             timer.setEventHandler { [weak self] in
                 guard let self, self.running, self.generation == gen else { return }
                 let now = Int64(DispatchTime.now().uptimeNanoseconds)
-                // Leave the 250 Hz sensor path alone; never depend on it for input.
+                // Give a running sensor time to deliver its next sample before
+                // sending a button keepalive. Never integrate the same gyro reading twice.
+                if self.lastSampleAtNs > 0, now - self.lastSampleAtNs < 18_000_000 { return }
                 if now - self.lastSendNs < 9_000_000 { return }
+                self.gyro = [0, 0, 0]
+                self.gyroSum = [0, 0, 0]
+                self.gyroSumNs = 0
+                self.lastGyroNs = 0
                 if self.lastSampleAtNs == 0 || now - self.lastSampleAtNs >= Self.staleMotionNs {
-                    self.gyro = [0, 0, 0]
                     self.accel = [0, 0, 0]
-                    self.gyroSum = [0, 0, 0]
-                    self.gyroSumNs = 0
-                    self.lastGyroNs = 0
                     self.lock.lock(); self.lastSensorHzV = 0; self.lock.unlock()
                 }
                 self.lastSendNs = now
-                self.sendPacket(tSensorNs: now)
+                self.sendPacket(tSensorNs: now, nowNs: now)
             }
             timer.resume()
             keepalive = timer
@@ -182,6 +185,7 @@ final class MotionEngine {
         accel = [0, 0, 0]
         hasRotationVector = false
         lastSendNs = 0
+        lastPacketNs = 0
         lastSampleAtNs = 0
         lastGyroNs = 0
         gyroSum = [0, 0, 0]
@@ -195,7 +199,7 @@ final class MotionEngine {
         let now = Int64(DispatchTime.now().uptimeNanoseconds)
         let tNs = reading.timestampNs
         // A delayed sample is not fresh motion, even when it just reached our queue.
-        guard tNs > 0, now - tNs < Self.staleMotionNs, tNs <= now + 1_000_000 else { return }
+        guard tNs > lastSampleAtNs, now - tNs < Self.staleMotionNs, tNs <= now + 1_000_000 else { return }
         lastSampleAtNs = tNs
         accel = reading.accel
         if let quaternion = reading.quaternion {
@@ -214,15 +218,16 @@ final class MotionEngine {
         }
         lastGyroNs = reading.quaternion == nil ? 0 : tNs
         gyro = sample
-        // Compare wall-clock send times; fallback packets use that same clock.
-        guard now - lastSendNs >= 3_900_000 else { return }
+        // Cemu integrates using these timestamps. Use sensor cadence and skip
+        // any samples that predate a keepalive already sent during a gap.
+        guard tNs - lastPacketNs >= 3_900_000 else { return }
         if gyroSumNs > 0 {
             for i in 0..<3 { gyro[i] = gyroSum[i] / Float(gyroSumNs) }
         }
         gyroSum = [0, 0, 0]
         gyroSumNs = 0
         lastSendNs = now
-        sendPacket(tSensorNs: now)
+        sendPacket(tSensorNs: tNs, nowNs: now)
     }
 
     /// Congela la pose mientras el teclado está abierto: el último cuaternión
@@ -257,10 +262,11 @@ final class MotionEngine {
         gyro = [0, 0, 0]
     }
 
-    private func sendPacket(tSensorNs: Int64) {
+    private func sendPacket(tSensorNs: Int64, nowNs: Int64) {
+        lastPacketNs = tSensorNs
         let requestedRotation = rotation
         let wasHolding = holding
-        holdPose(tSensorNs)
+        holdPose(nowNs)
         if holding && !wasHolding { holdRotation = requestedRotation }
         let packetRotation = holding ? holdRotation : requestedRotation
         seq &+= 1
